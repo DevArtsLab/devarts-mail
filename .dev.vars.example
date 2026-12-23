@@ -23,3 +23,7 @@
 # note:read-write, meeting:read-write. Enable with ATTIO_SYNC_ENABLED in
 # wrangler.jsonc.
 # ATTIO_ACCESS_TOKEN=
+
+# Comma-separated extra "self" addresses excluded from Attio sync
+# (e.g. a Gmail that receives the PUBLISH copies above).
+# ATTIO_IGNORE_ADDRESSES=
