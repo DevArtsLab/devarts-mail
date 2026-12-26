@@ -64,7 +64,13 @@ jobs:
             build_script=$(printf '%s\n' $scripts | awk '/^build(:|$)/' | head -1)
             test_script=$(printf '%s\n' $scripts | awk '/^test(:|$)/' | head -1)
             [ -z "$build_script" ] || "$runner" run "$build_script"
-            [ -z "$test_script" ] || "$runner" run "$test_script"
+            if [ -n "$test_script" ]; then
+              test_cmd=$(node -e 'console.log((require("./package.json").scripts||{})[process.argv[1]]||"")' "$test_script")
+              case "$test_cmd" in
+                'echo "Error: no test specified" && exit 1') echo "::notice::$PWD: default npm placeholder test script; skipping" ;;
+                *) "$runner" run "$test_script" ;;
+              esac
+            fi
           }
 
           match_glob() {
