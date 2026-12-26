@@ -128,8 +128,7 @@ describe("buildMeetingBody", () => {
   });
 
   it("preserves all notes when notes plus metadata fit exactly", () => {
-    // meta = "Location: Room 4\nStatus: CONFIRMED\nUID: u1" = 42 chars,
-    // plus one joining newline => notes budget is 8957.
+    // meta is 42 chars plus one joining newline, so the notes budget is 8957.
     const b = buildMeetingBody(
       env,
       ev({ description: "y".repeat(8957), location: "Room 4" }),
