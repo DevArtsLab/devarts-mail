@@ -4,6 +4,7 @@ import type { Env } from "./types";
 import { sendMail } from "./mail";
 import { eventsNeedingReminder, getEmail, markReminderSent } from "./db";
 import { findIdentity, identityForEmail, primaryIdentity } from "./identities";
+import { syncAttio } from "./attio";
 
 export async function runScheduled(env: Env): Promise<void> {
   const reminderMin = parseInt(env.INVITE_REMINDER_MINUTES || "0", 10);
@@ -11,8 +12,7 @@ export async function runScheduled(env: Env): Promise<void> {
     const now = Date.now();
     const due = await eventsNeedingReminder(env, now, reminderMin * 60_000);
     for (const ev of due) {
-      // Remind the identity involved: the invitee for inbound invites,
-      // the organizer for our own events. Fall back to primary.
+      // Remind the identity involved (invitee for inbound, organizer for own); fall back to primary.
       let identity = findIdentity(env, ev.organizerEmail);
       if (!identity && ev.sourceEmailId) {
         const src = await getEmail(env, ev.sourceEmailId);
@@ -31,5 +31,12 @@ export async function runScheduled(env: Env): Promise<void> {
       });
       await markReminderSent(env, ev.uid);
     }
+  }
+
+  // Attio sync failures leave rows pending for the next run; never block reminders on them.
+  try {
+    await syncAttio(env);
+  } catch (e) {
+    console.error("attio sync failed:", e);
   }
 }

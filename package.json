@@ -4,7 +4,10 @@
   "private": true,
   "description": "DevArts Lab mail + calendar on Cloudflare Workers: inbound email, outbound sending, calendar invites (RSVP), independent calendar.",
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "dev": "wrangler dev --var CF_ACCESS_BYPASS:true",
     "deploy": "wrangler deploy",
