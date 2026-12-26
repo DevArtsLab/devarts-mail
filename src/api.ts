@@ -76,8 +76,7 @@ export async function handleApi(env: Env, req: Request): Promise<Response> {
       return json({ email });
     }
     if (!action && method === "DELETE") {
-      // Queue remote note deletes + remove the row in one D1 batch, then
-      // best-effort delete in Attio; the cron drains anything left.
+      // Queue remote note deletes in the same batch; the cron drains leftovers.
       await db.deleteEmailAndQueueAttioDeletes(env, id, attioNoteIds(email));
       await deleteAttioEmailNotes(env, email);
       return json({ ok: true });

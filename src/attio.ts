@@ -1,9 +1,4 @@
-// Attio CRM sync: mirror stored emails and calendar events into Attio.
-// Attio's native sync only supports Google/Microsoft mailboxes, so anything
-// flowing through this worker (any provider via Email Routing) is pushed
-// over the REST API: emails -> notes on person records, events -> meetings.
-// Called from the */10m cron; pending rows are picked up until marked, so
-// first deploy backfills history over successive runs.
+// Attio CRM sync: push stored emails/events over the REST API since native sync covers only Google/Microsoft mailboxes.
 
 import type { CalEvent, Env, StoredEmail } from "./types";
 import { listIdentities, primaryIdentity } from "./identities";
@@ -36,10 +31,7 @@ const RETRY_DELAY_MS = 30 * 60 * 1000;
 const MAX_MEETING_DESC = 9000;
 const MAX_BODY_CHARS = 4000;
 const MAX_PARTICIPANTS = 20;
-/**
- * Max Attio API calls per cron run. Workers Free allows ~50 subrequests
- * per invocation; stay well under so one run cannot exhaust the budget.
- */
+/** Per-run Attio call cap; Workers Free allows ~50 subrequests per invocation. */
 const SUBREQUEST_BUDGET = 45;
 /** Cap on the Location metadata line so status/UID always fit. */
 const MAX_LOCATION_CHARS = 500;
@@ -93,11 +85,9 @@ export async function syncAttio(env: Env): Promise<void> {
   if (!attioEnabled(env)) return;
   const retryBefore = Date.now() - RETRY_DELAY_MS;
   const budget: AttioBudget = { remaining: SUBREQUEST_BUDGET };
-  // One D1 budget per scheduled run, passed explicitly so concurrent
-  // invocations sharing env cannot reset or drain it.
+  // One D1 budget per run, passed explicitly so concurrent invocations sharing env cannot drain it.
   const d1 = newD1Budget();
-  // Deletes and meetings first: email backfill is unbounded and must not
-  // starve cleanup or calendar sync of the shared call budget.
+  // Deletes and meetings first: unbounded email backfill must not starve them of the shared budget.
   await syncPendingDeletes(env, budget, d1);
   await syncEvents(env, retryBefore, budget, d1);
   await syncEmails(env, retryBefore, budget, d1);
@@ -135,11 +125,7 @@ export function attioNoteIds(e: StoredEmail): string[] {
   return Object.values(parseNoteMap(e.attio_notes));
 }
 
-/**
- * Best-effort remote delete of an email's Attio notes. IDs are already
- * queued by deleteEmailAndQueueAttioDeletes, so failures are left for
- * the cron drain — no queue writes happen here.
- */
+/** Best-effort remote delete of an email's Attio notes; queued IDs leave failures to the cron drain. */
 export async function deleteAttioEmailNotes(
   env: Env,
   e: StoredEmail,
@@ -155,8 +141,7 @@ export async function deleteAttioEmailNotes(
       console.error("attio note delete failed:", noteId, err);
     }
   }
-  // Successful deletes need no cron retry; drop their queue rows so the
-  // drain does not spend calls re-deleting them.
+  // Drop queue rows for successful deletes so the drain does not re-delete them.
   await removeAttioDeleteRefs(env, "note", deleted).catch((err) =>
     console.error("attio delete queue cleanup failed:", err),
   );
@@ -180,9 +165,7 @@ export async function deleteAttioMeeting(
   );
 }
 
-// ---------------------------------------------------------------------------
 // emails -> notes on person records (+ company records for real domains)
-// ---------------------------------------------------------------------------
 
 async function syncEmails(
   env: Env,
@@ -192,8 +175,7 @@ async function syncEmails(
 ): Promise<void> {
   for (const email of await emailsPendingAttio(env, EMAIL_BATCH, retryBefore, d1)) {
     if (budget.remaining <= 0) break;
-    // addr -> note_id for notes already created; retries skip these so a
-    // partial failure never produces duplicate notes in Attio.
+    // Retries skip already-created notes so a partial failure makes no duplicates.
     const noted = parseNoteMap(email.attio_notes);
     let failed = false;
     try {
@@ -205,8 +187,7 @@ async function syncEmails(
       }
       const { title, content } = buildEmailNote(env, email);
       for (const addr of pending.slice(0, MAX_PARTICIPANTS)) {
-        // Each note needs one D1 write (saveEmailAttioNotes); stop before
-        // creating a remote note we could not record.
+        // Each note needs one D1 write; stop before creating a remote note we could not record.
         if (budget.remaining <= 0 || d1CallsLeft(d1) < 1) break;
         try {
           const personId = await upsertPerson(env, addr, budget);
@@ -232,8 +213,7 @@ async function syncEmails(
           await saveEmailAttioNotes(env, email.id, noted, d1);
         } catch (e) {
           if (isBudgetError(e)) break;
-          // Stays unnoted and is retried on the next run; participants
-          // that already succeeded are skipped, so no duplicates.
+          // Retried next run; succeeded participants are skipped, so no duplicates.
           failed = true;
           console.error("attio note sync failed:", email.id, addr, e);
         }
@@ -252,9 +232,7 @@ async function syncEmails(
   }
 }
 
-// ---------------------------------------------------------------------------
 // calendar events -> meetings
-// ---------------------------------------------------------------------------
 
 async function syncEvents(
   env: Env,
@@ -263,8 +241,7 @@ async function syncEvents(
   d1: D1Budget,
 ): Promise<void> {
   for (const ev of await eventsPendingAttio(env, EVENT_BATCH, retryBefore, d1)) {
-    // Replacement needs 2 D1 writes (queue enqueue batch + synced save);
-    // stop before creating a remote meeting we could not record.
+    // Replacement needs 2 D1 writes; stop before creating a meeting we could not record.
     if (budget.remaining <= 0 || d1CallsLeft(d1) < 2) break;
     try {
       if (ev.status === "CANCELLED") {
@@ -274,10 +251,7 @@ async function syncEvents(
         await setEventAttioSynced(env, ev.uid, null, d1);
         continue;
       }
-      // Attio meetings are immutable: PATCH only appends linked records,
-      // so any change means create a replacement, then remove the old one.
-      // Create FIRST: if Attio rejects the payload the existing meeting
-      // stays intact instead of leaving the event with no meeting.
+      // Meetings are immutable, so replace not patch; create first so a rejected payload keeps the old meeting.
       const oldId = ev.attioMeetingId;
       const linked = oldId ? await meetingLinkedRecords(env, oldId, budget) : [];
       const res = await attioFetch(
@@ -301,15 +275,12 @@ async function syncEvents(
           console.error("attio linked-records migrate failed:", meetingId, e),
         );
       }
-      // Queue the old meeting BEFORE marking synced: if the worker dies
-      // here, the cron still deletes the stale meeting. One batch = one
-      // D1 query against the per-invocation limit.
+      // Queue the old meeting before marking synced so a mid-run crash still deletes it.
       if (oldId) {
         await enqueueAttioDeletes(env, [{ kind: "meeting", remoteId: oldId }], d1);
       }
       await setEventAttioSynced(env, ev.uid, meetingId, d1);
-      // Best-effort immediate delete; the queue row covers failures.
-      // On success drop the queue row so the cron does not re-delete.
+      // Best-effort immediate delete; drop the queue row on success, it covers failures.
       if (oldId) {
         try {
           await attioDelete(env, `/meetings/${oldId}`, budget);
@@ -326,9 +297,7 @@ async function syncEvents(
   }
 }
 
-// ---------------------------------------------------------------------------
 // payload builders (exported for tests)
-// ---------------------------------------------------------------------------
 
 export function buildEmailNote(
   env: Env,
@@ -394,8 +363,7 @@ export function buildMeetingBody(
   const rsvpAddr = ev.myRsvpAddr?.toLowerCase();
   for (const a of ev.attendees) {
     if (!a.email || a.email === ev.organizerEmail) continue;
-    // Our RSVP lives in my_partstat for the identity that answered
-    // (my_rsvp_addr); other mailbox identities keep their ICS status.
+    // Our RSVP (my_partstat) applies only to the identity that answered (my_rsvp_addr).
     const addr = a.email.toLowerCase();
     const isSelf = selfAddrs.has(addr);
     const rsvpApplies = isSelf && !!ev.myPartstat && (!rsvpAddr || addr === rsvpAddr);
@@ -419,8 +387,7 @@ export function buildMeetingBody(
     });
   }
 
-  // Metadata goes last but must survive truncation: budget the free-form
-  // notes so location/status/UID always fit under Attio's 10k limit.
+  // Budget notes so trailing location/status/UID metadata survives Attio's 10k limit.
   const meta = [
     ev.location ? `Location: ${ev.location.slice(0, MAX_LOCATION_CHARS)}` : "",
     `Status: ${ev.status}`,
@@ -431,8 +398,7 @@ export function buildMeetingBody(
   const TRUNCATED = "\n[truncated]";
   const notesBudget = MAX_MEETING_DESC - meta.length - 1;
   const rawNotes = ev.description || "";
-  // Reserve marker space only when truncation is actually needed; fall
-  // back to a one-char marker if even that cannot fit.
+  // Reserve marker space only when truncating; fall back to a one-char marker if needed.
   const marker = notesBudget >= TRUNCATED.length ? TRUNCATED : "\n…";
   const notes =
     rawNotes.length <= notesBudget
@@ -458,9 +424,7 @@ export function buildMeetingBody(
   };
 }
 
-// ---------------------------------------------------------------------------
 // helpers
-// ---------------------------------------------------------------------------
 
 function mapPartstat(p?: string): "accepted" | "tentative" | "declined" | "pending" {
   switch ((p || "").toUpperCase()) {
@@ -624,8 +588,7 @@ async function upsertPerson(
   const recordId = record?.id?.record_id ?? null;
   if (!recordId) return null;
 
-  // Link work-domain people to a company, but only when the record has
-  // no company yet — never overwrite one set manually in Attio.
+  // Link work-domain people to a company only when none is set; never overwrite a manual one.
   const dom = domainOf(email);
   const company = record?.values?.company;
   const hasCompany = Array.isArray(company) ? company.length > 0 : company != null;
