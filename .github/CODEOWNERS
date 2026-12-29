@@ -4,3 +4,4 @@
 /.github/ci-allow-unlocked-pyproject @AmirhosseinOlyaei
 /.github/ci-allow-source-builds @AmirhosseinOlyaei
 /.github/ci-allow-install-scripts @AmirhosseinOlyaei
+/.github/allow-* @AmirhosseinOlyaei
