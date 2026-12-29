@@ -32,7 +32,7 @@
     <div id="app" class="app hidden">
       <aside class="sidebar">
         <div class="brand"><span class="brand-dot">D</span> DevArts Lab</div>
-        <select id="identity-picker" class="identity-picker"></select>
+        <select id="identity-picker" class="identity-picker" aria-label="Mailbox identity"></select>
         <button id="compose-open" class="btn primary block">+ Compose</button>
         <nav>
           <button data-tab="inbox" class="nav-item active">
@@ -74,7 +74,7 @@
             <button id="cal-prev" class="btn ghost icon">&#8249;</button>
             <button id="cal-today" class="btn ghost">Today</button>
             <button id="cal-next" class="btn ghost icon">&#8250;</button>
-            <h2 id="cal-title"></h2>
+            <h2 id="cal-title">Calendar</h2>
             <span class="spacer"></span>
             <a href="/api/calendar.ics" class="btn ghost" download>Export .ics</a>
             <button id="cal-new" class="btn primary">+ Event</button>
@@ -91,10 +91,10 @@
           <h3>New message</h3>
           <button type="button" class="x" data-close>&times;</button>
         </div>
-        <select id="compose-from"></select>
-        <input id="compose-to" placeholder="To — comma separated" required />
-        <input id="compose-subject" placeholder="Subject" required />
-        <textarea id="compose-body" placeholder="Write something…" rows="10"></textarea>
+        <select id="compose-from" aria-label="From address"></select>
+        <input id="compose-to" placeholder="To — comma separated" aria-label="To" required />
+        <input id="compose-subject" placeholder="Subject" aria-label="Subject" required />
+        <textarea id="compose-body" placeholder="Write something…" aria-label="Message body" rows="10"></textarea>
         <div class="modal-foot">
           <span id="compose-status" class="sub"></span>
           <button type="submit" class="btn primary">Send</button>
@@ -109,15 +109,15 @@
           <h3 id="event-modal-title">Event</h3>
           <button type="button" class="x" data-close>&times;</button>
         </div>
-        <input id="ev-summary" placeholder="Title" required />
-        <input id="ev-location" placeholder="Location" />
+        <input id="ev-summary" placeholder="Title" aria-label="Event title" required />
+        <input id="ev-location" placeholder="Location" aria-label="Event location" />
         <div class="row">
           <label>Start<input id="ev-start" type="datetime-local" required /></label>
           <label>End<input id="ev-end" type="datetime-local" required /></label>
         </div>
-        <input id="ev-attendees" placeholder="Invite emails — comma separated" />
-        <label>Organizer<select id="ev-organizer"></select></label>
-        <textarea id="ev-description" placeholder="Description" rows="3"></textarea>
+        <input id="ev-attendees" placeholder="Invite emails — comma separated" aria-label="Invite emails" />
+        <label>Organizer<select id="ev-organizer" aria-label="Organizer"></select></label>
+        <textarea id="ev-description" placeholder="Description" aria-label="Event description" rows="3"></textarea>
         <label class="check"
           ><input id="ev-notify" type="checkbox" checked /> Email invites / updates to
           attendees</label
@@ -135,7 +135,7 @@
     <div id="day-backdrop" class="day-backdrop hidden"></div>
     <div id="day-sheet" class="day-sheet hidden">
       <div class="ds-head">
-        <h3 id="ds-title"></h3>
+        <h3 id="ds-title">Events</h3>
         <button type="button" class="x" id="ds-close">&times;</button>
       </div>
       <div id="ds-events"></div>
