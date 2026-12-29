@@ -7,7 +7,7 @@ import { respondToInvite } from "./inbound";
 import { accessEmail, clearCookie, accessLogoutUrl } from "./auth";
 import { buildInviteIcs, buildCancelIcs, buildExportIcs, newUid } from "./ical";
 import { findIdentity, listIdentities, primaryIdentity } from "./identities";
-
+import { attioNoteIds, deleteAttioEmailNotes, deleteAttioMeeting } from "./attio";
 function json(data: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(data), {
     ...init,
@@ -24,7 +24,8 @@ async function requireAuth(env: Env, req: Request): Promise<Response | null> {
 
 export async function handleApi(env: Env, req: Request): Promise<Response> {
   const url = new URL(req.url);
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  let path = url.pathname;
+  while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
   const method = req.method;
 
   // ---- public endpoints ----
@@ -76,7 +77,9 @@ export async function handleApi(env: Env, req: Request): Promise<Response> {
       return json({ email });
     }
     if (!action && method === "DELETE") {
-      await db.deleteEmail(env, id);
+      // Queue remote note deletes in the same batch; the cron drains leftovers.
+      await db.deleteEmailAndQueueAttioDeletes(env, id, attioNoteIds(email));
+      await deleteAttioEmailNotes(env, email);
       return json({ ok: true });
     }
     if (action === "/read" && method === "POST") {
@@ -135,8 +138,8 @@ export async function handleApi(env: Env, req: Request): Promise<Response> {
 
   // ---- calendar ----
   if (path === "/api/events" && method === "GET") {
-    const start = parseInt(url.searchParams.get("start") || "0", 10);
-    const end = parseInt(url.searchParams.get("end") || "0", 10);
+    const start = Number.parseInt(url.searchParams.get("start") || "0", 10);
+    const end = Number.parseInt(url.searchParams.get("end") || "0", 10);
     const events =
       start && end ? await db.listEvents(env, start, end) : await db.listAllEvents(env);
     return json({ events });
@@ -227,7 +230,8 @@ export async function handleApi(env: Env, req: Request): Promise<Response> {
       if (notify && existing.isOwn && existing.attendees.length) {
         await sendCancelEmails(env, existing);
       }
-      await db.deleteEventRow(env, uid);
+      await db.deleteEventRowAndQueueAttioDelete(env, uid, existing.attioMeetingId);
+      await deleteAttioMeeting(env, existing);
       return json({ ok: true });
     }
   }

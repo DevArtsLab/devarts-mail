@@ -2,7 +2,11 @@
 
 const $ = (s) => document.querySelector(s);
 const api = async (path, opts = {}) => {
-  const r = await fetch(path, {
+  const url = new URL(path, window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/")) {
+    throw new Error("invalid api path");
+  }
+  const r = await fetch(url, {
     headers: { "Content-Type": "application/json" },
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
@@ -102,10 +106,10 @@ function switchTab(name) {
   document.querySelectorAll(".panel").forEach((p) => p.classList.add("hidden"));
   $(`#tab-${name}`).classList.remove("hidden");
   if (name === "calendar") {
-    refreshEvents().then(renderCalendar);
+    refreshEvents().then(renderCalendar).catch((err) => toast(err.message, "err"));
   }
-  if (name === "sent") loadBox("out");
-  if (name === "inbox") loadBox("in");
+  if (name === "sent") loadBox("out").catch((err) => toast(err.message, "err"));
+  if (name === "inbox") loadBox("in").catch((err) => toast(err.message, "err"));
 }
 
 // ------------------------------------------------------------------ mail list
@@ -256,7 +260,7 @@ async function openEmail(id, box) {
           r.sent ? "ok" : "err",
         );
         await refreshEvents();
-        loadBox(box);
+        loadBox(box).catch((err) => toast(err.message, "err"));
       } catch (e) {
         toast(e.message, "err");
         b.disabled = false;
@@ -285,7 +289,7 @@ async function openEmail(id, box) {
     detail.classList.add("empty");
     detail.closest(".split").classList.remove("open");
     toast("Deleted");
-    loadBox(box);
+    loadBox(box).catch((err) => toast(err.message, "err"));
   };
 }
 
@@ -326,7 +330,7 @@ $("#compose-form").addEventListener("submit", async (e) => {
     });
     composeDlg.close();
     toast("Sent");
-    loadBox("out");
+    loadBox("out").catch((loadErr) => toast(loadErr.message, "err"));
   } catch (err) {
     st.textContent = "Error: " + err.message;
   }
@@ -585,25 +589,30 @@ async function boot() {
     ? state.cfg.identities
     : [{ address: state.cfg.primaryAddress, name: state.cfg.displayName }];
 
+  const makeOption = (value, label = value) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  };
+  const makeFromOption = (identity) =>
+    makeOption(
+      identity.address,
+      identity.name && identity.name !== identity.address
+        ? `${identity.name} <${identity.address}>`
+        : identity.address,
+    );
+
   const idSel = $("#identity-picker");
-  idSel.innerHTML =
-    (ids.length > 1 ? `<option value="all">All addresses</option>` : "") +
-    ids
-      .map((i) => `<option value="${esc(i.address)}">${esc(i.address)}</option>`)
-      .join("");
+  idSel.replaceChildren(
+    ...(ids.length > 1 ? [makeOption("all", "All addresses")] : []),
+    ...ids.map((identity) => makeOption(identity.address)),
+  );
   state.identity = ids.length > 1 ? "all" : ids[0].address;
   idSel.value = state.identity;
 
-  const fromOpts = ids
-    .map(
-      (i) =>
-        `<option value="${esc(i.address)}">${esc(
-          i.name && i.name !== i.address ? `${i.name} <${i.address}>` : i.address,
-        )}</option>`,
-    )
-    .join("");
-  $("#compose-from").innerHTML = fromOpts;
-  $("#ev-organizer").innerHTML = fromOpts;
+  $("#compose-from").replaceChildren(...ids.map(makeFromOption));
+  $("#ev-organizer").replaceChildren(...ids.map(makeFromOption));
 
   const showMe = () => {
     $("#me-address").textContent =
@@ -615,8 +624,8 @@ async function boot() {
     state.selectedId = null;
     showMe();
     document.querySelectorAll(".split.open").forEach((s) => s.classList.remove("open"));
-    loadBox("in");
-    loadBox("out");
+    loadBox("in").catch((err) => toast(err.message, "err"));
+    loadBox("out").catch((err) => toast(err.message, "err"));
   };
 
   await Promise.all([loadBox("in"), refreshEvents()]);
@@ -627,4 +636,7 @@ async function boot() {
   const { authed } = await api("/api/session").catch(() => ({ authed: false }));
   if (authed) await boot();
   else showLogin();
-})();
+})().catch((err) => {
+  console.error(err);
+  showLogin();
+});

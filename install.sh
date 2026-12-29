@@ -27,12 +27,14 @@ bold "-> pnpm install"
 pnpm install
 
 # --- 2. .dev.vars (local secrets; generated if missing) ----------------------
-if [ ! -f .dev.vars ]; then
+if [[ ! -f .dev.vars ]]; then
   bold "-> generating .dev.vars"
   {
     echo "# Optional: needed only if you don't 'wrangler login'"
     echo "# CLOUDFLARE_API_TOKEN="
     echo "# CLOUDFLARE_ACCOUNT_ID="
+    echo "# Optional: Attio CRM sync (emails -> notes, events -> meetings)"
+    echo "# ATTIO_ACCESS_TOKEN="
   } > .dev.vars
   green "   .dev.vars created (gitignored)"
 else
