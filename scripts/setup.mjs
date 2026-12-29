@@ -19,7 +19,7 @@
  */
 import { execFileSync, execSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -137,7 +137,11 @@ const cfRaw = async (method, path, body) => {
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("..")) {
     throw new Error(`unsafe Cloudflare API path: ${logSafe(path)}`);
   }
-  const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+  const url = new URL(`/client/v4${path}`, "https://api.cloudflare.com");
+  if (url.origin !== "https://api.cloudflare.com" || !url.pathname.startsWith("/client/v4/")) {
+    throw new Error(`unsafe Cloudflare API URL: ${logSafe(url.pathname)}`);
+  }
+  const r = await fetch(url, {
     method,
     headers: {
       Authorization: `Bearer ${API_TOKEN}`,
@@ -153,7 +157,7 @@ const cfRaw = async (method, path, body) => {
 if (!ACCOUNT_ID && API_TOKEN) {
   const accounts = await cfRaw("GET", "/accounts");
   ACCOUNT_ID = accounts?.[0]?.id;
-  if (ACCOUNT_ID) console.log(`-> account: ${logSafe(accounts[0].name)} (${ACCOUNT_ID})`);
+  if (ACCOUNT_ID) console.log("-> account resolved");
 }
 
 // --- 1. D1 database ----------------------------------------------------------
@@ -198,8 +202,8 @@ for (const key of SECRET_KEYS) {
     continue;
   }
   execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "secret", "put", key, "--name", WORKER_NAME],
+    join(dirname(process.execPath), "corepack"),
+    ["pnpm", "exec", "wrangler", "secret", "put", key, "--name", WORKER_NAME],
     {
       cwd: root,
       input: val,
