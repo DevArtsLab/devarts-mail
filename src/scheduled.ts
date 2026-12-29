@@ -7,7 +7,7 @@ import { findIdentity, identityForEmail, primaryIdentity } from "./identities";
 import { syncAttio } from "./attio";
 
 export async function runScheduled(env: Env): Promise<void> {
-  const reminderMin = parseInt(env.INVITE_REMINDER_MINUTES || "0", 10);
+  const reminderMin = Number.parseInt(env.INVITE_REMINDER_MINUTES || "0", 10);
   if (reminderMin > 0) {
     const now = Date.now();
     const due = await eventsNeedingReminder(env, now, reminderMin * 60_000);

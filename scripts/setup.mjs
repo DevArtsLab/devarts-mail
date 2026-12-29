@@ -19,7 +19,7 @@
  */
 import { execFileSync, execSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -131,8 +131,17 @@ const run = (cmd, opts = {}) =>
 console.log("== devarts-mail setup ==");
 
 // Resolve account id from API if not provided (needs a token of some kind).
+const logSafe = (value) => String(value).replace(/[\r\n]+/g, " ");
+
 const cfRaw = async (method, path, body) => {
-  const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("..")) {
+    throw new Error(`unsafe Cloudflare API path: ${logSafe(path)}`);
+  }
+  const url = new URL(`/client/v4${path}`, "https://api.cloudflare.com");
+  if (url.origin !== "https://api.cloudflare.com" || !url.pathname.startsWith("/client/v4/")) {
+    throw new Error(`unsafe Cloudflare API URL: ${logSafe(url.pathname)}`);
+  }
+  const r = await fetch(url, {
     method,
     headers: {
       Authorization: `Bearer ${API_TOKEN}`,
@@ -141,14 +150,14 @@ const cfRaw = async (method, path, body) => {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json();
-  if (!j.success) throw new Error(`${path}: ${JSON.stringify(j.errors)}`);
+  if (!j.success) throw new Error(`${logSafe(path)}: ${JSON.stringify(j.errors)}`);
   return j.result;
 };
 
 if (!ACCOUNT_ID && API_TOKEN) {
   const accounts = await cfRaw("GET", "/accounts");
   ACCOUNT_ID = accounts?.[0]?.id;
-  if (ACCOUNT_ID) console.log(`-> account: ${accounts[0].name} (${ACCOUNT_ID})`);
+  if (ACCOUNT_ID) console.log("-> account resolved");
 }
 
 // --- 1. D1 database ----------------------------------------------------------
@@ -193,8 +202,8 @@ for (const key of SECRET_KEYS) {
     continue;
   }
   execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "secret", "put", key, "--name", WORKER_NAME],
+    join(dirname(process.execPath), "corepack"),
+    ["pnpm", "exec", "wrangler", "secret", "put", key, "--name", WORKER_NAME],
     {
       cwd: root,
       input: val,
@@ -210,23 +219,23 @@ run(`pnpm exec wrangler deploy`);
 
 // --- 5. email routing rule --------------------------------------------------------
 if (API_TOKEN) {
-  console.log(`-> configuring Email Routing for ${ADDRESSES.join(", ")}`);
+  console.log(`-> configuring Email Routing for ${ADDRESSES.map(logSafe).join(", ")}`);
   const cf = cfRaw;
-  const zones = await cf("GET", `/zones?name=${DOMAIN}`);
+  const zones = await cf("GET", `/zones?name=${encodeURIComponent(DOMAIN)}`);
   const zoneId = zones?.[0]?.id;
-  if (!zoneId) throw new Error(`zone not found for ${DOMAIN}`);
+  if (!zoneId) throw new Error(`zone not found for ${logSafe(DOMAIN)}`);
 
   // ensure Email Routing is enabled on the zone
   try {
-    await cf("POST", `/zones/${zoneId}/email/routing/enable`);
+    await cf("POST", `/zones/${encodeURIComponent(zoneId)}/email/routing/enable`);
   } catch {}
-  await cf("PUT", `/zones/${zoneId}/email/routing`, { enabled: true }).catch(() => {});
+  await cf("PUT", `/zones/${encodeURIComponent(zoneId)}/email/routing`, { enabled: true }).catch(() => {});
 
   const rules = [];
   for (let page = 1; ; page++) {
     const batch = await cf(
       "GET",
-      `/zones/${zoneId}/email/routing/rules?per_page=50&page=${page}`,
+      `/zones/${encodeURIComponent(zoneId)}/email/routing/rules?per_page=50&page=${page}`,
     );
     rules.push(...batch);
     if (batch.length < 50) break;
@@ -236,20 +245,20 @@ if (API_TOKEN) {
       (r) => r.matchers?.[0]?.value?.toLowerCase() === addr.toLowerCase(),
     );
     if (existing) {
-      await cf("PUT", `/zones/${zoneId}/email/routing/rules/${existing.tag}`, {
+      await cf("PUT", `/zones/${encodeURIComponent(zoneId)}/email/routing/rules/${encodeURIComponent(existing.tag)}`, {
         ...existing,
         enabled: true,
         actions: [{ type: "worker", value: [WORKER_NAME] }],
       });
-      console.log(`   updated existing rule ${addr} -> worker "${WORKER_NAME}"`);
+      console.log(`   updated existing rule ${logSafe(addr)} -> worker "${WORKER_NAME}"`);
     } else {
-      await cf("POST", `/zones/${zoneId}/email/routing/rules`, {
+      await cf("POST", `/zones/${encodeURIComponent(zoneId)}/email/routing/rules`, {
         name: `${WORKER_NAME}: ${addr}`,
         enabled: true,
         matchers: [{ type: "literal", field: "to", value: addr }],
         actions: [{ type: "worker", value: [WORKER_NAME] }],
       });
-      console.log(`   created rule ${addr} -> worker "${WORKER_NAME}"`);
+      console.log(`   created rule ${logSafe(addr)} -> worker "${WORKER_NAME}"`);
     }
   }
   console.log("   (contact@ rules left untouched)");
@@ -257,7 +266,7 @@ if (API_TOKEN) {
   console.log("   ! no API token or wrangler login — skipped email routing setup.");
   console.log(`     Manually: Dashboard -> ${DOMAIN} -> Email Routing -> Rules ->`);
   for (const addr of ADDRESSES)
-    console.log(`     ${addr} -> Send to Worker -> ${WORKER_NAME}`);
+    console.log(`     ${logSafe(addr)} -> Send to Worker -> ${WORKER_NAME}`);
 }
 
 console.log("\nDone. Open https://" + WORKER_NAME + ".<subdomain>.workers.dev");
