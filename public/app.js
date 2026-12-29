@@ -585,25 +585,30 @@ async function boot() {
     ? state.cfg.identities
     : [{ address: state.cfg.primaryAddress, name: state.cfg.displayName }];
 
+  const makeOption = (value, label = value) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  };
+  const makeFromOption = (identity) =>
+    makeOption(
+      identity.address,
+      identity.name && identity.name !== identity.address
+        ? `${identity.name} <${identity.address}>`
+        : identity.address,
+    );
+
   const idSel = $("#identity-picker");
-  idSel.innerHTML =
-    (ids.length > 1 ? `<option value="all">All addresses</option>` : "") +
-    ids
-      .map((i) => `<option value="${esc(i.address)}">${esc(i.address)}</option>`)
-      .join("");
+  idSel.replaceChildren(
+    ...(ids.length > 1 ? [makeOption("all", "All addresses")] : []),
+    ...ids.map((identity) => makeOption(identity.address)),
+  );
   state.identity = ids.length > 1 ? "all" : ids[0].address;
   idSel.value = state.identity;
 
-  const fromOpts = ids
-    .map(
-      (i) =>
-        `<option value="${esc(i.address)}">${esc(
-          i.name && i.name !== i.address ? `${i.name} <${i.address}>` : i.address,
-        )}</option>`,
-    )
-    .join("");
-  $("#compose-from").innerHTML = fromOpts;
-  $("#ev-organizer").innerHTML = fromOpts;
+  $("#compose-from").replaceChildren(...ids.map(makeFromOption));
+  $("#ev-organizer").replaceChildren(...ids.map(makeFromOption));
 
   const showMe = () => {
     $("#me-address").textContent =

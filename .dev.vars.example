@@ -15,7 +15,7 @@
 # Personal Gmail that receives read-only copies of calendar invites
 # (METHOD:PUBLISH — Gmail shows "Add to calendar", no RSVP is possible
 # from Gmail, and this address is never exposed to organizers).
-# GCAL_FORWARD_TO=you@gmail.com
+# GCAL_FORWARD_TO=calendar-forward@example.com
 
 # Attio CRM sync (optional): mirrors emails -> notes and events -> meetings.
 # Attio workspace -> Settings -> Developers -> Access tokens. Required
