@@ -24,7 +24,8 @@ async function requireAuth(env: Env, req: Request): Promise<Response | null> {
 
 export async function handleApi(env: Env, req: Request): Promise<Response> {
   const url = new URL(req.url);
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  let path = url.pathname;
+  while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
   const method = req.method;
 
   // ---- public endpoints ----
@@ -76,8 +77,7 @@ export async function handleApi(env: Env, req: Request): Promise<Response> {
       return json({ email });
     }
     if (!action && method === "DELETE") {
-      // Queue remote note deletes + remove the row in one D1 batch, then
-      // best-effort delete in Attio; the cron drains anything left.
+      // Queue remote note deletes in the same batch; the cron drains leftovers.
       await db.deleteEmailAndQueueAttioDeletes(env, id, attioNoteIds(email));
       await deleteAttioEmailNotes(env, email);
       return json({ ok: true });
@@ -138,8 +138,8 @@ export async function handleApi(env: Env, req: Request): Promise<Response> {
 
   // ---- calendar ----
   if (path === "/api/events" && method === "GET") {
-    const start = parseInt(url.searchParams.get("start") || "0", 10);
-    const end = parseInt(url.searchParams.get("end") || "0", 10);
+    const start = Number.parseInt(url.searchParams.get("start") || "0", 10);
+    const end = Number.parseInt(url.searchParams.get("end") || "0", 10);
     const events =
       start && end ? await db.listEvents(env, start, end) : await db.listAllEvents(env);
     return json({ events });

@@ -5,12 +5,7 @@ import type { CalEvent, Env, StoredEmail } from "./types";
 /** Thrown when the per-invocation D1 query budget is exhausted. */
 export class D1BudgetError extends Error {}
 
-/**
- * Workers Free allows ~50 D1 queries per invocation. Sync paths create
- * one D1Budget per run and pass it explicitly; nothing mutable is stored
- * on env, so concurrent invocations sharing the bindings cannot reset
- * or drain each other's counter. API requests pass no budget.
- */
+/** Per-invocation cap (Workers Free ~50); passed explicitly, never stored on shared env. */
 const D1_QUERY_BUDGET = 45;
 
 export interface D1Budget {
@@ -32,9 +27,7 @@ export function d1CallsLeft(budget?: D1Budget): number {
   return budget ? budget.remaining : D1_QUERY_BUDGET;
 }
 
-// ---------------------------------------------------------------------------
 // emails
-// ---------------------------------------------------------------------------
 
 export async function insertEmail(
   env: Env,
@@ -185,9 +178,7 @@ export async function deleteEmail(env: Env, id: string): Promise<void> {
   await env.DB.prepare(`DELETE FROM emails WHERE id = ?`).bind(id).run();
 }
 
-// ---------------------------------------------------------------------------
 // calendar_events
-// ---------------------------------------------------------------------------
 
 interface EventRow {
   uid: string;
@@ -418,10 +409,6 @@ export async function setEventAttioSynced(
 
 // --- remote-delete queue (Attio notes/meetings deleted after local row) ---
 
-/**
- * Queue remote deletes AND remove the local row in one D1 batch (counts
- * as a single query against the per-invocation limit).
- */
 /** Queue remote deletes in one batch (one D1 query). */
 export async function enqueueAttioDeletes(
   env: Env,
@@ -460,6 +447,7 @@ export async function removeAttioDeleteRefs(
   );
 }
 
+/** Queue remote deletes and remove the local row in one D1 batch (one query). */
 export async function deleteEmailAndQueueAttioDeletes(
   env: Env,
   id: string,
@@ -571,9 +559,7 @@ export async function markReminderSent(env: Env, uid: string): Promise<void> {
     .run();
 }
 
-// ---------------------------------------------------------------------------
 // kv
-// ---------------------------------------------------------------------------
 
 export async function kvGet(env: Env, key: string): Promise<string | null> {
   const r = await env.DB.prepare(`SELECT value FROM kv WHERE key = ?`)
