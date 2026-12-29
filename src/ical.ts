@@ -166,7 +166,7 @@ export function parseIcs(raw: string): ParsedCalendar {
       case "DESCRIPTION": ev.description = val; break;
       case "LOCATION": ev.location = val; break;
       case "STATUS": ev.status = prop.value.toUpperCase(); break;
-      case "SEQUENCE": ev.sequence = parseInt(prop.value, 10) || 0; break;
+      case "SEQUENCE": ev.sequence = Number.parseInt(prop.value, 10) || 0; break;
       case "RRULE": ev.recurrence = prop.value; break;
       case "DTSTART": {
         const { epoch, allDay } = parseIcalDate(prop.value, prop.params);
