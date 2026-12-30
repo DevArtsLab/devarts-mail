@@ -1,1 +1,5 @@
-Read .agents/AGENTS.md
+# Agent Guide
+
+## Verification
+
+- Full local check: `make check`
