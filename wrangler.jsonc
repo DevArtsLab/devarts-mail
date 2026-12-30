@@ -154,6 +154,14 @@
         "D1_DATABASE_NAME": "devarts-mail",
         "ROUTE_CONTACT_TO_WORKER": "false",
       },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "devarts-mail",
+          "database_id": "fde20434-b33c-4674-ba01-e9b031200b55",
+          "migrations_dir": "migrations",
+        },
+      ],
       "send_email": [{ "name": "EMAIL", "remote": true }],
     },
   },
