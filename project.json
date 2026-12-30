@@ -1,0 +1,7 @@
+{
+  "slug": "devarts-mail",
+  "secrets": [
+    "devarts-mail/local/EXTRA_IDENTITIES",
+    "devarts-mail/local/GCAL_FORWARD_TO"
+  ]
+}
