@@ -2,6 +2,11 @@
 # For production set each with: wrangler secret put <NAME>
 # (or CLOUDFLARE_API_TOKEN-provisioned via scripts/setup.mjs --secrets)
 
+# Cloudflare API credentials for scripts/setup.mjs and deploy.yml
+# (optional: needed only if you don't `wrangler login`).
+# CLOUDFLARE_API_TOKEN=
+# CLOUDFLARE_ACCOUNT_ID=
+
 # Web UI auth is Cloudflare Access (Zero Trust), not a password.
 # `pnpm dev` bypasses Access auth locally (CF_ACCESS_BYPASS);
 # hosted deploys verify the Access JWT and fail closed if it is unset.

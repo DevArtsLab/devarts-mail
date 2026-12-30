@@ -2,31 +2,6 @@
 
 import type { CalEvent, Env, StoredEmail } from "./types";
 
-/** Thrown when the per-invocation D1 query budget is exhausted. */
-export class D1BudgetError extends Error { }
-
-/** Per-invocation cap (Workers Free ~50); passed explicitly, never stored on shared env. */
-const D1_QUERY_BUDGET = 45;
-
-export interface D1Budget {
-  remaining: number;
-}
-
-export function newD1Budget(): D1Budget {
-  return { remaining: D1_QUERY_BUDGET };
-}
-
-function d1Take(budget?: D1Budget): void {
-  if (!budget) return;
-  if (budget.remaining <= 0) throw new D1BudgetError("d1 query budget exhausted");
-  budget.remaining--;
-}
-
-/** Remaining D1 queries in this invocation (for pre-flight checks). */
-export function d1CallsLeft(budget?: D1Budget): number {
-  return budget ? budget.remaining : D1_QUERY_BUDGET;
-}
-
 // emails
 
 export async function insertEmail(
