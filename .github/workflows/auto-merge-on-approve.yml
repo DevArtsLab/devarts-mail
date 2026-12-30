@@ -415,4 +415,11 @@ jobs:
             merge_method=squash
             echo "allow-squash-merge sentinel present; using squash merge"
           fi
-          gh pr merge -R "$REPO" "$PR" "--$merge_method" --delete-branch --match-head-commit "$APPROVED_SHA"
+          delete_branch=()
+          case "$head_branch" in
+            "$DEFAULT_BRANCH"|dev|stage|staging|production|gh-pages|release/*)
+              echo "keeping long-lived branch $head_branch"
+              ;;
+            *) delete_branch=(--delete-branch) ;;
+          esac
+          gh pr merge -R "$REPO" "$PR" "--$merge_method" "${delete_branch[@]}" --match-head-commit "$APPROVED_SHA"
