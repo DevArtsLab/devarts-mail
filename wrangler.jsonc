@@ -101,13 +101,60 @@
 
   // ------------------------------------------------------------------
   // Environments (optional overrides; `wrangler deploy --env staging`)
+  // main branch  -> production worker + production D1 (devarts-mail)
+  // stage branch -> staging worker + staging D1 (devarts-mail-staging)
+  // dev branch   -> local `wrangler dev` only; uses local D1 via
+  //                 migrations_dir, never deploys
   // ------------------------------------------------------------------
   "env": {
+    // vars, routes and send_email are NOT inherited by envs: repeat them
+    // here. routes:[] keeps the prod custom domain on the top-level worker.
     "staging": {
       "name": "devarts-mail-staging",
+      "routes": [],
+      "workers_dev": true,
       "vars": {
+        "MAIL_DOMAIN": "devartslab.com",
+        "PRIMARY_ADDRESS": "amir@devartslab.com",
+        "DISPLAY_NAME": "Amir | DevArts Lab",
+        "CALENDAR_NAME": "DevArts Lab",
+        "CALENDAR_TZ": "America/New_York",
         "AUTO_ACCEPT_INVITES": "true",
+        "INVITE_REMINDER_MINUTES": "30",
+        "CF_ACCESS_TEAM_DOMAIN": "devartslab.cloudflareaccess.com",
+        "CF_ACCESS_AUD": "2b86e394869fb1b27a6319c227ed33ce0ef362a283a829b740e023fab09bd5bb",
+        "D1_DATABASE_NAME": "devarts-mail-staging",
+        "ROUTE_CONTACT_TO_WORKER": "false",
       },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "devarts-mail-staging",
+          "database_id": "d6c7c421-5df1-44f3-8861-a1e250c2bd77",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "send_email": [{ "name": "EMAIL", "remote": true }],
+    },
+    // Local only: `pnpm dev` (wrangler dev --env dev). Local D1 through
+    // migrations_dir; never deployed.
+    "dev": {
+      "name": "devarts-mail-dev",
+      "routes": [],
+      "vars": {
+        "MAIL_DOMAIN": "devartslab.com",
+        "PRIMARY_ADDRESS": "amir@devartslab.com",
+        "DISPLAY_NAME": "Amir | DevArts Lab",
+        "CALENDAR_NAME": "DevArts Lab",
+        "CALENDAR_TZ": "America/New_York",
+        "AUTO_ACCEPT_INVITES": "true",
+        "INVITE_REMINDER_MINUTES": "30",
+        "CF_ACCESS_TEAM_DOMAIN": "devartslab.cloudflareaccess.com",
+        "CF_ACCESS_AUD": "2b86e394869fb1b27a6319c227ed33ce0ef362a283a829b740e023fab09bd5bb",
+        "D1_DATABASE_NAME": "devarts-mail",
+        "ROUTE_CONTACT_TO_WORKER": "false",
+      },
+      "send_email": [{ "name": "EMAIL", "remote": true }],
     },
   },
 }
