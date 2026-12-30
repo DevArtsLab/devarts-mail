@@ -195,6 +195,24 @@ run(`pnpm exec wrangler d1 migrations apply ${D1_NAME} --remote`);
 
 // --- 3. secrets ----------------------------------------------------------------
 const SECRET_KEYS = ["EXTRA_IDENTITIES", "GCAL_FORWARD_TO"];
+
+// Node installs without a corepack next to the binary (Debian node,
+// some version managers) fall back to PATH-resolved corepack, then pnpm.
+const onPath = (name) => {
+  try {
+    execSync(`command -v ${name}`, { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const colocatedCorepack = join(dirname(process.execPath), "corepack");
+const pm = existsSync(colocatedCorepack)
+  ? [colocatedCorepack, "pnpm"]
+  : onPath("corepack")
+    ? ["corepack", "pnpm"]
+    : ["pnpm"];
+
 for (const key of SECRET_KEYS) {
   const val = env(key);
   if (!val) {
@@ -202,8 +220,8 @@ for (const key of SECRET_KEYS) {
     continue;
   }
   execFileSync(
-    join(dirname(process.execPath), "corepack"),
-    ["pnpm", "exec", "wrangler", "secret", "put", key, "--name", WORKER_NAME],
+    pm[0],
+    [...pm.slice(1), "exec", "wrangler", "secret", "put", key, "--name", WORKER_NAME],
     {
       cwd: root,
       input: val,
