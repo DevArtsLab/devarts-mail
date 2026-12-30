@@ -100,7 +100,16 @@ jobs:
           }
 
           approval_required=true
-          [ "$REQUIRED_APPROVING_REVIEW_COUNT" = "0" ] && approval_required=false
+          required_count=1
+          case "$REQUIRED_APPROVING_REVIEW_COUNT" in
+            "") ;;
+            *[!0-9]*)
+              echo "REQUIRED_APPROVING_REVIEW_COUNT must be a non-negative integer"
+              exit 1
+              ;;
+            *) required_count=$((10#$REQUIRED_APPROVING_REVIEW_COUNT)) ;;
+          esac
+          [ "$required_count" -eq 0 ] && approval_required=false
           if [ "$approval_required" = true ]; then
             echo "$APPROVERS" | jq -e 'type == "array"' >/dev/null || {
               echo "TRUSTED_APPROVERS must be a JSON array of logins"
@@ -190,17 +199,21 @@ jobs:
                 echo "PR #$pr: trigger event carried no head sha; holding"
                 continue
               fi
-            elif [ "$EVENT_NAME" != "pull_request_review" ]; then
+            elif [ "$approval_required" = true ]; then
               reviews=$(gh api "repos/$REPO/pulls/$pr/reviews" --paginate | jq -s add)
-              approved_sha=$(printf '%s' "$reviews" | jq -r --argjson approvers "$APPROVERS" \
-                '[.[] | select(.state == "APPROVED")
-                     | . as $review
-                     | select($approvers | index($review.user.login))]
-                 | sort_by(.submitted_at) | last | .commit_id // empty')
-              if [ -z "$approved_sha" ]; then
-                echo "PR #$pr has no trusted approval"
+              approvals=$(printf '%s' "$reviews" | jq --argjson approvers "$APPROVERS" --arg sha "$current_sha" '
+                [group_by(.user.login)[]
+                  | sort_by(.submitted_at) | last
+                  | select(.state == "APPROVED" and .commit_id == $sha)
+                  | .user.login
+                  | select($approvers | index(.))]
+                | length')
+              approvals=${approvals:-0}
+              if [ "$approvals" -lt "$required_count" ]; then
+                echo "PR #$pr has $approvals trusted approval(s) on head $current_sha; need $required_count"
                 continue
               fi
+              approved_sha="$current_sha"
             fi
 
             if [ "$current_sha" != "$approved_sha" ]; then
@@ -336,20 +349,32 @@ jobs:
           APPROVED_SHA: ${{ matrix.item.approved_sha }}
         run: |
           approval_required=true
-          [ "$REQUIRED_APPROVING_REVIEW_COUNT" = "0" ] && approval_required=false
+          required_count=1
+          case "$REQUIRED_APPROVING_REVIEW_COUNT" in
+            "") ;;
+            *[!0-9]*)
+              echo "REQUIRED_APPROVING_REVIEW_COUNT must be a non-negative integer"
+              exit 1
+              ;;
+            *) required_count=$((10#$REQUIRED_APPROVING_REVIEW_COUNT)) ;;
+          esac
+          [ "$required_count" -eq 0 ] && approval_required=false
           if [ "$approval_required" = true ]; then
             echo "$APPROVERS" | jq -e 'type == "array"' >/dev/null || {
               echo "TRUSTED_APPROVERS must be a JSON array of logins"
               exit 1
             }
             reviews=$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate | jq -s add)
-            latest_approved=$(printf '%s' "$reviews" | jq -r --argjson approvers "$APPROVERS" \
-              '[.[] | select(.state == "APPROVED")
-                   | . as $review
-                   | select($approvers | index($review.user.login))]
-               | sort_by(.submitted_at) | last | .commit_id // empty')
-            if [ "$latest_approved" != "$APPROVED_SHA" ]; then
-              echo "Current trusted approval covers ${latest_approved:-none}; refusing merge"
+            approvals=$(printf '%s' "$reviews" | jq --argjson approvers "$APPROVERS" --arg sha "$APPROVED_SHA" '
+              [group_by(.user.login)[]
+                | sort_by(.submitted_at) | last
+                | select(.state == "APPROVED" and .commit_id == $sha)
+                | .user.login
+                | select($approvers | index(.))]
+              | length')
+            approvals=${approvals:-0}
+            if [ "$approvals" -lt "$required_count" ]; then
+              echo "PR has $approvals trusted approval(s) on $APPROVED_SHA; need $required_count; refusing merge"
               exit 0
             fi
           fi
