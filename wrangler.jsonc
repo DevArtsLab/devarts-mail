@@ -107,12 +107,17 @@
   //                 migrations_dir, never deploys
   // ------------------------------------------------------------------
   "env": {
-    // vars, routes and send_email are NOT inherited by envs: repeat them
-    // here. routes:[] keeps the prod custom domain on the top-level worker.
+    // vars, routes, assets and send_email are NOT inherited by envs:
+    // repeat them here. routes:[] keeps the prod custom domain on the
+    // top-level worker.
     "staging": {
       "name": "devarts-mail-staging",
       "routes": [],
       "workers_dev": true,
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS",
+      },
       "vars": {
         "MAIL_DOMAIN": "devartslab.com",
         "PRIMARY_ADDRESS": "amir@devartslab.com",
@@ -143,6 +148,10 @@
     "dev": {
       "name": "devarts-mail-dev",
       "routes": [],
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS",
+      },
       "vars": {
         "MAIL_DOMAIN": "devartslab.com",
         "PRIMARY_ADDRESS": "amir@devartslab.com",
