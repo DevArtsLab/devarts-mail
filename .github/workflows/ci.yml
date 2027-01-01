@@ -19,6 +19,6 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04
     steps:
-      - uses: DevArtsLab/tool-pr-automation/.github/actions/ci@v1-canary
+      - uses: DevArtsLab/tool-pr-automation/.github/actions/ci@v1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
